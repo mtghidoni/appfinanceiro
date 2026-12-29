@@ -11,6 +11,7 @@ interface Props {
   title: string;
   titlePlaceholder?: string;
   subtitle?: string;
+  detalhe?: string;         // segunda linha (ex: quando e de onde foi pago)
   value: string;
   muted?: boolean;          // valor zerado / item sem efeito
   valueClass?: string;      // cor do valor (ex: verde para entradas)
@@ -28,7 +29,7 @@ const REVEAL_W = 88;
  * deslizar para a esquerda revela "Excluir". A pílula de status alterna com um toque.
  */
 export default function ItemRow({
-  icon: Icon, tone, title, titlePlaceholder = "Sem descrição", subtitle, value, muted,
+  icon: Icon, tone, title, titlePlaceholder = "Sem descrição", subtitle, detalhe, value, muted,
   badge, status, progress, onOpen, onDelete, valueClass,
 }: Props) {
   const [offset, setOffset] = useState(0);
@@ -118,6 +119,7 @@ export default function ItemRow({
               <span className="truncate">{title || titlePlaceholder}</span>
             </div>
             {subtitle && <div className="text-[13px] text-muted truncate mt-0.5">{subtitle}</div>}
+            {detalhe && <div className="text-xs text-muted truncate">{detalhe}</div>}
             {progress && (
               <div className="flex flex-col sm:flex-row sm:items-center gap-x-2 gap-y-1 mt-2">
                 <div className="w-full sm:max-w-[220px] h-1.5 rounded-full bg-thead overflow-hidden">

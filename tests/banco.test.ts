@@ -41,6 +41,8 @@ beforeEach(async () => {
   await db.exec(sql("contas.sql"));
   await db.exec(sql("correcoes_auditoria.sql"));
   await db.exec(sql("correcoes_auditoria.sql")); // idempotente
+  await db.exec(sql("conciliacao.sql"));
+  await db.exec(sql("conciliacao.sql"));
   await db.exec(`
     GRANT USAGE ON SCHEMA public, auth TO authenticated;
     GRANT ALL ON ALL TABLES IN SCHEMA public TO authenticated;
@@ -89,5 +91,91 @@ describe("apagar_meus_dados e restrições", () => {
   it("um usuário não lê nem grava dados de outro", async () => {
     expect(await n(`gastos_fixos WHERE user_id = '${B}'`)).toBe(0);
     await expect(db.exec(`INSERT INTO gastos_fixos (user_id, mes_ano) VALUES ('${B}', '12-2026')`)).rejects.toThrow();
+  });
+});
+
+describe("conciliação", () => {
+  const FIXO = "bbbbbbbb-0000-0000-0000-000000000001";
+  const ENTRADA = "bbbbbbbb-0000-0000-0000-000000000002";
+  const SAIDA = "cccccccc-0000-0000-0000-000000000001";
+  const RECEB = "cccccccc-0000-0000-0000-000000000002";
+  const um = async (q: string) => Object.values((await db.query<Record<string, unknown>>(q)).rows[0])[0];
+  const vincular = (tx: string, tipo: string, item: string, atualizar = false) =>
+    db.query("SELECT vincular_transacao($1, $2, $3, $4)", [tx, tipo, item, atualizar]);
+  const item = () => um(`SELECT pago || ' ' || valor FROM gastos_fixos WHERE id = '${FIXO}'`);
+
+  beforeEach(async () => {
+    await db.exec(`
+      INSERT INTO gastos_fixos (id, user_id, mes_ano, "desc", valor) VALUES ('${FIXO}', '${A}', '01-2027', 'Luz', 100);
+      INSERT INTO parcelamentos (id, user_id, num_parcelas) VALUES ('${PARC}', '${A}', 1);
+      INSERT INTO entradas (id, user_id, mes_ano, valor, parcelamento_id, parcela_num)
+        VALUES ('${ENTRADA}', '${A}', '01-2027', 50, '${PARC}', 1);
+      INSERT INTO contas (id, user_id, nome) VALUES ('${CONTA}', '${A}', 'Banco');
+      INSERT INTO transacoes (id, user_id, conta_id, data, descricao, valor) VALUES
+        ('${SAIDA}', '${A}', '${CONTA}', '2027-01-05', 'ENEL', -120.50),
+        ('${RECEB}', '${A}', '${CONTA}', '2027-01-06', 'PIX', 50);
+    `);
+  });
+
+  it("vincula, atualiza o valor se pedido, e desfaz como era antes", async () => {
+    await vincular(SAIDA, "fixo", FIXO, true);
+    expect(await item()).toBe("OK 120.50");
+    await db.query("SELECT desvincular_transacao($1)", [SAIDA]);
+    expect(await item()).toBe("Pendente 100.00");
+  });
+
+  it("quem já estava pago continua pago ao desfazer", async () => {
+    await db.exec(`UPDATE gastos_fixos SET pago = 'OK' WHERE id = '${FIXO}'`);
+    await vincular(SAIDA, "fixo", FIXO);
+    await db.query("SELECT desvincular_transacao($1)", [SAIDA]);
+    expect(await item()).toBe("OK 100.00");
+  });
+
+  it("parcela recebida conclui o parcelamento e desfazer reabre", async () => {
+    await vincular(RECEB, "entrada", ENTRADA, true);
+    expect(await um(`SELECT situacao || ' ' || parcelas_pagas FROM parcelamentos`)).toBe("Concluído 1");
+    await db.query("SELECT desvincular_transacao($1)", [RECEB]);
+    expect(await um(`SELECT situacao || ' ' || parcelas_pagas FROM parcelamentos`)).toBe("Ativo 0");
+  });
+
+  it("excluir a conta desfaz o vínculo", async () => {
+    await vincular(SAIDA, "fixo", FIXO, true);
+    await db.exec(`DELETE FROM contas`);
+    expect(await item()).toBe("Pendente 100.00");
+  });
+
+  it("recusa sentido errado, item já ligado e item de outro usuário", async () => {
+    await expect(vincular(RECEB, "fixo", FIXO)).rejects.toThrow();
+    await vincular(SAIDA, "fixo", FIXO);
+    await expect(vincular(SAIDA, "fixo", FIXO)).rejects.toThrow();
+    await db.query("SELECT desvincular_transacao($1)", [SAIDA]);
+    await como(B);
+    await expect(vincular(SAIDA, "fixo", FIXO)).rejects.toThrow();
+    await expect(db.exec(`UPDATE transacoes SET gasto_fixo_id = '${FIXO}'`)).resolves.toBeDefined();
+    await como(A);
+    expect(await um(`SELECT count(*)::int FROM transacoes WHERE gasto_fixo_id IS NOT NULL`)).toBe(0);
+  });
+
+  it("um usuário não liga a própria transação a um item alheio", async () => {
+    await db.exec(`RESET ROLE; INSERT INTO gastos_fixos (id, user_id, mes_ano) VALUES ('dddddddd-0000-0000-0000-000000000001', '${B}', '01-2027')`);
+    await como(A);
+    await expect(db.exec(`UPDATE transacoes SET gasto_fixo_id = 'dddddddd-0000-0000-0000-000000000001' WHERE id = '${SAIDA}'`)).rejects.toThrow();
+  });
+
+  it("vira gasto variado já pago e ligado", async () => {
+    await db.query("SELECT variado_da_transacao($1, $2)", [SAIDA, "Casa"]);
+    expect(await um(`SELECT mes_ano || ' ' || "desc" || ' ' || cat || ' ' || valor || ' ' || pago FROM gastos_variados`))
+      .toBe("01-2027 ENEL Casa 120.50 OK");
+    await expect(db.query("SELECT variado_da_transacao($1, $2)", [SAIDA, "Casa"])).rejects.toThrow();
+  });
+
+  it("backup com vínculo restaura ligado", async () => {
+    await restaurar({
+      ...vazio,
+      fixos: [{ id: FIXO, mes_ano: "01-2027", pago: "OK" }],
+      contas: [{ id: CONTA, nome: "Banco" }],
+      transacoes: [{ conta_id: CONTA, data: "2027-01-05", valor: -1, gasto_fixo_id: FIXO, status_anterior: "Pendente" }],
+    });
+    expect(await um(`SELECT gasto_fixo_id FROM transacoes`)).toBe(FIXO);
   });
 });

@@ -17,6 +17,9 @@ interface Props {
   contaPadrao?: string;
   onSave: (t: NovaTransacao) => Promise<void>;
   onDelete?: () => void;
+  /** Lançamento ao qual a transação está ligada. */
+  vinculo?: string;
+  onDesvincular?: () => void;
   onClose: () => void;
 }
 
@@ -32,7 +35,7 @@ const ORIGEM: Record<Transacao["origem"], string> = {
   importacao: "Importada de extrato",
 };
 
-export default function TransacaoModal({ open, initial, contas, contaPadrao, onSave, onDelete, onClose }: Props) {
+export default function TransacaoModal({ open, initial, contas, contaPadrao, onSave, onDelete, vinculo, onDesvincular, onClose }: Props) {
   const [sentido, setSentido] = useState<Sentido>("saida");
   const [valor, setValor] = useState("");
   const [descricao, setDescricao] = useState("");
@@ -89,7 +92,7 @@ export default function TransacaoModal({ open, initial, contas, contaPadrao, onS
       <form onSubmit={submit} className="space-y-5">
         <Segmented
           value={sentido}
-          onChange={setSentido}
+          onChange={s => { if (!onDesvincular) setSentido(s); }} // ligada: o sentido não muda
           label="Tipo de transação"
           options={[
             { v: "saida", label: "Saída", activeClass: "bg-card text-expense" },
@@ -127,6 +130,15 @@ export default function TransacaoModal({ open, initial, contas, contaPadrao, onS
         <Field label="Observação">
           <input value={observacao} onChange={e => setObservacao(e.target.value)} placeholder="Opcional" className={FIELD} />
         </Field>
+
+        {onDesvincular && (
+          <div className="flex items-center gap-3 rounded-xl bg-thead px-4 py-3 text-sm">
+            <span className="flex-1 min-w-0">Ligada a <strong className="font-semibold">{vinculo}</strong></span>
+            <button type="button" onClick={onDesvincular} className="shrink-0 font-semibold text-brand hover:underline">
+              Desfazer vínculo
+            </button>
+          </div>
+        )}
 
         {initial && <p className="text-xs text-muted">{ORIGEM[initial.origem]}</p>}
 

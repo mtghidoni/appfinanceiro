@@ -105,4 +105,11 @@ export interface Transacao {
   origem: OrigemTransacao;
   external_id: string | null;
   created_at: string;
+  // Vínculo com um lançamento (ausentes enquanto supabase/conciliacao.sql não rodar).
+  gasto_fixo_id?: string | null;
+  gasto_variado_id?: string | null;
+  entrada_id?: string | null;
+  ignorada?: boolean;
+  status_anterior?: string | null;
+  valor_anterior?: number | null;
 }

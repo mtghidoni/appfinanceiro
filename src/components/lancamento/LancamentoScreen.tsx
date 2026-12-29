@@ -72,7 +72,7 @@ export default function LancamentoScreen() {
   const [chooser, setChooser] = useState(false);
   const { show: toast } = useToast();
 
-  const { loading, erro, recarregar, copiarFixos, fixos, variados, entradas, movs, api } = useLancamento(mes, ano);
+  const { loading, erro, recarregar, copiarFixos, pagamentos, fixos, variados, entradas, movs, api } = useLancamento(mes, ano);
   const [copiando, setCopiando] = useState(false);
   const rowsOf: Record<Kind, AnyRow[]> = { entrada: entradas, fixo: fixos, variado: variados, mov: movs };
 
@@ -182,6 +182,9 @@ export default function LancamentoScreen() {
                   title={r.desc}
                   titlePlaceholder={kind === "entrada" ? "Sem cliente / descrição" : "Sem descrição"}
                   subtitle={parcela ? `${option} · ${parcela}` : option}
+                  detalhe={st === "OK" && pagamentos[r.id]
+                    ? `${kind === "entrada" ? "Recebido" : "Pago"} em ${pagamentos[r.id].data.slice(8, 10)}/${pagamentos[r.id].data.slice(5, 7)} · ${pagamentos[r.id].conta}`
+                    : undefined}
                   value={brl(Number(r.valor))}
                   muted={Number(r.valor) === 0}
                   badge={linked ? <Link2 size={14} className="text-brand shrink-0" aria-label="Gerado por parcelamento" /> : undefined}

@@ -158,7 +158,11 @@ export function useContas(mes: string, ano: number) {
     return row;
   }
 
-  async function restaurarTransacao(row: Transacao) {
+  async function restaurarTransacao(original: Transacao) {
+    // A exclusão desfez o vínculo: a transação volta solta, para ser conferida de novo.
+    const row = { ...original };
+    delete row.gasto_fixo_id; delete row.gasto_variado_id; delete row.entrada_id;
+    delete row.status_anterior; delete row.valor_anterior;
     const { error } = await supabase.from("transacoes").insert(row);
     if (error) throw new Error(error.message);
     if (noMes(row.data)) setTransacoes(prev => [...prev.filter(t => t.id !== row.id), row].sort(ordenar));
@@ -215,5 +219,6 @@ export function useContas(mes: string, ano: number) {
     salvarConta, excluirConta,
     criarTransacao, salvarTransacao, excluirTransacao, restaurarTransacao,
     prepararImportacao, importar,
+    recarregar: loadMes,
   };
 }
