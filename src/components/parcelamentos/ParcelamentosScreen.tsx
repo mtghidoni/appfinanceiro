@@ -3,12 +3,14 @@
 import { useState } from "react";
 import { CircleCheck, HandCoins, Layers, ListChecks, Plus } from "lucide-react";
 import { brl, mesLabel, addMonths } from "@/lib/utils";
+import { resumoParcelamentos } from "@/lib/parcelas";
 import { useParcelamentos } from "@/hooks/useParcelamentos";
 import { useToast } from "@/components/ui/Toast";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import SectionCard, { EmptyRow } from "@/components/ui/SectionCard";
 import StatCard from "@/components/ui/StatCard";
 import { SectionSkeleton } from "@/components/ui/Skeleton";
+import Fab from "@/components/ui/Fab";
 import ItemRow from "@/components/lancamento/ItemRow";
 import ParcelModal, { SITUACAO_TONE } from "./ParcelModal";
 import type { Parcelamento, StatusParc } from "@/types";
@@ -27,14 +29,12 @@ function progressClass(s: StatusParc) {
 }
 
 export default function ParcelamentosScreen() {
-  const { loading, parcelas, add, update, remove } = useParcelamentos();
+  const { loading, erro, parcelas, add, update, remove } = useParcelamentos();
   const { show: toast } = useToast();
   const [modalId, setModalId] = useState<string | null | "new">(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
-  const ativosList = parcelas.filter(p => p.situacao === "Ativo");
-  const aReceber = ativosList.reduce((s, p) => s + porParcela(p) * restantes(p), 0);
-  const recebido = ativosList.reduce((s, p) => s + porParcela(p) * p.parcelas_pagas, 0);
+  const { aReceber, recebido, abertos } = resumoParcelamentos(parcelas);
 
   const andamento = parcelas.filter(p => p.situacao !== "Concluído");
   const concluidos = parcelas.filter(p => p.situacao === "Concluído");
@@ -44,12 +44,16 @@ export default function ParcelamentosScreen() {
   async function handleSave(payload: Omit<Parcelamento, "id"|"user_id"|"created_at"|"updated_at">) {
     const id = modalId;
     setModalId(null);
-    if (id === "new") {
-      await add(payload);
-      toast(`Parcelamento adicionado — ${payload.num_parcelas} parcelas lançadas nos meses`);
-    } else if (id) {
-      await update(id, payload);
-      toast("Parcelamento atualizado — parcelas sincronizadas");
+    try {
+      if (id === "new") {
+        await add(payload);
+        toast(`Parcelamento adicionado — ${payload.num_parcelas} parcelas lançadas nos meses`);
+      } else if (id) {
+        await update(id, payload);
+        toast("Parcelamento atualizado — parcelas sincronizadas");
+      }
+    } catch (e) {
+      toast("Erro ao salvar: " + (e as Error).message + ". Abra o parcelamento e salve de novo.", true);
     }
   }
 
@@ -58,8 +62,12 @@ export default function ParcelamentosScreen() {
     const id = confirmId;
     setConfirmId(null);
     setModalId(null);
-    await remove(id);
-    toast("Parcelamento removido");
+    try {
+      await remove(id);
+      toast("Parcelamento removido");
+    } catch (e) {
+      toast("Erro ao remover: " + (e as Error).message, true);
+    }
   }
 
   function renderRow(p: Parcelamento) {
@@ -105,9 +113,15 @@ export default function ParcelamentosScreen() {
         <div className="max-w-3xl mx-auto px-3 md:px-8 py-4 md:py-6 pb-28 md:pb-10 space-y-4 md:space-y-5">
           <div className="grid grid-cols-2 gap-3">
             <StatCard icon={HandCoins}   tone="income" label="A receber" value={brl(aReceber)}
-              sub={`${ativosList.length} ${ativosList.length === 1 ? "parcelamento ativo" : "parcelamentos ativos"}`} />
-            <StatCard icon={CircleCheck} tone="brand"  label="Recebido"  value={brl(recebido)} sub="dos ativos" />
+              sub={`${abertos} ${abertos === 1 ? "parcelamento em aberto" : "parcelamentos em aberto"}`} />
+            <StatCard icon={CircleCheck} tone="brand"  label="Recebido"  value={brl(recebido)} sub="dos em aberto" />
           </div>
+
+          {erro && (
+            <p role="alert" className="bg-danger-soft text-danger-ink rounded-2xl px-5 py-4 text-sm">
+              Não foi possível carregar os parcelamentos: {erro}
+            </p>
+          )}
 
           {loading ? (
             <SectionSkeleton rows={4} />
@@ -144,14 +158,7 @@ export default function ParcelamentosScreen() {
 
       {/* Botão flutuante (celular) */}
       {!loading && (
-        <button
-          type="button"
-          onClick={() => setModalId("new")}
-          aria-label="Novo parcelamento"
-          className="md:hidden fixed z-sticky right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] size-14 grid place-items-center rounded-2xl bg-brand text-onbrand shadow-[0_8px_24px_-4px] shadow-brand/50 active:scale-95 transition"
-        >
-          <Plus size={26} strokeWidth={2.5} />
-        </button>
+        <Fab label="Novo parcelamento" onClick={() => setModalId("new")} />
       )}
 
       <ParcelModal

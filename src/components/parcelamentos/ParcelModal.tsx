@@ -7,6 +7,7 @@ import MonthStepper from "@/components/ui/MonthStepper";
 import { CHIP_TONES, type ChipTone } from "@/components/ui/chips";
 import { STATUS_PARC, MESES } from "@/lib/constants";
 import { parseBrl, brl, fmtInput, mesKey, parseMesKey, addMonths, mesLabel } from "@/lib/utils";
+import { situacaoAoSalvar } from "@/lib/parcelas";
 import { installmentValues } from "@/hooks/useParcelamentos";
 import type { Parcelamento, StatusParc } from "@/types";
 
@@ -73,7 +74,7 @@ export default function ParcelModal({ open, initial, onSave, onDelete, onClose }
     // Na edição, parcelas_pagas é derivado dos lançamentos mensais — preserva o valor atual.
     // Na criação, o campo serve como "semente" das primeiras parcelas já recebidas.
     const pg = Math.min(initial ? initial.parcelas_pagas : parcelasPagas, n);
-    const sit: StatusParc = pg === n && n > 0 ? "Concluído" : situacao;
+    const sit = situacaoAoSalvar(situacao, pg, n);
     onSave({
       cliente: cliente.trim(), desc: desc.trim(), valor_total: parseBrl(valorTotal),
       num_parcelas: n, parcelas_pagas: pg, situacao: sit, mes_inicial: mesInicialKey,

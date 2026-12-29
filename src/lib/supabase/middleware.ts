@@ -27,7 +27,9 @@ export async function updateSession(request: NextRequest) {
   const isAuthRoute = pathname.startsWith("/login") || pathname.startsWith("/signup");
   const isCallbackRoute = pathname.startsWith("/auth/callback");
 
-  if (!user && !isAuthRoute && !isCallbackRoute) {
+  const isRecovery = pathname === "/recuperar";
+
+  if (!user && !isAuthRoute && !isCallbackRoute && !isRecovery) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);

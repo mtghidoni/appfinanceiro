@@ -15,6 +15,7 @@ import MonthStepper from "@/components/ui/MonthStepper";
 import SectionCard, { EmptyRow } from "@/components/ui/SectionCard";
 import StatCard from "@/components/ui/StatCard";
 import { Skeleton, SectionSkeleton } from "@/components/ui/Skeleton";
+import Fab from "@/components/ui/Fab";
 import ItemRow from "@/components/lancamento/ItemRow";
 import type { ResultadoOFX } from "@/lib/importacao";
 import type { ContaComSaldo, Transacao } from "@/types";
@@ -214,7 +215,7 @@ export default function ContasScreen() {
                 <p className={`mt-1 text-[40px] md:text-5xl leading-none font-semibold tracking-tight tabular-nums ${patrimonio >= 0 ? "text-heading" : "text-danger"}`}>
                   {moeda(patrimonio)}
                 </p>
-                <div className="mt-4 grid grid-cols-3 gap-3">
+                <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-3">
                   <Parcela icon={Wallet} label="Em conta" value={disponivel} />
                   <Parcela icon={ChartLine} label="Investido" value={investido} />
                   <Parcela icon={CreditCard} label="Cartões" value={cartoes} />
@@ -322,14 +323,7 @@ export default function ContasScreen() {
       </div>
 
       {!c.loading && !semContas && (
-        <button
-          type="button"
-          onClick={() => setTxModal("new")}
-          aria-label="Nova transação"
-          className="md:hidden fixed z-sticky right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] size-14 grid place-items-center rounded-2xl bg-brand text-onbrand shadow-[0_8px_24px_-4px] shadow-brand/50 active:scale-95 transition"
-        >
-          <Plus size={26} strokeWidth={2.5} />
-        </button>
+        <Fab label="Nova transação" onClick={() => setTxModal("new")} />
       )}
 
       <ContaModal
@@ -371,7 +365,7 @@ function Parcela({ icon: Icon, label, value }: { icon: typeof Wallet; label: str
   return (
     <div className="min-w-0">
       <p className="flex items-center gap-1.5 text-xs text-muted"><Icon size={13} />{label}</p>
-      <p className={`text-[15px] font-semibold tabular-nums truncate ${value < 0 ? "text-danger" : ""}`}>{moeda(value)}</p>
+      <p className={`text-[15px] font-semibold tabular-nums whitespace-nowrap ${value < 0 ? "text-danger" : ""}`}>{moeda(value)}</p>
     </div>
   );
 }

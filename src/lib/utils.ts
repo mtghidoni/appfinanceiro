@@ -1,4 +1,5 @@
 import { MESES } from "./constants";
+import { parseValor } from "./importacao";
 
 export function mesKey(mes: string, ano: number): string {
   return String(MESES.indexOf(mes) + 1).padStart(2, "0") + "-" + ano;
@@ -34,13 +35,5 @@ export function fmtInput(value: number): string {
 
 export function parseBrl(s: string | number | null | undefined): number {
   if (typeof s === "number") return s;
-  const str = String(s ?? "").trim().replace("R$", "").replace(/\s/g, "");
-  let cleaned = str;
-  if (cleaned.includes(",") && cleaned.includes(".")) {
-    cleaned = cleaned.replace(/\./g, "").replace(",", ".");
-  } else if (cleaned.includes(",")) {
-    cleaned = cleaned.replace(",", ".");
-  }
-  const n = parseFloat(cleaned);
-  return isNaN(n) ? 0 : n;
+  return parseValor(String(s ?? "")) ?? 0;
 }

@@ -34,6 +34,7 @@ const config: Config = {
         income:   token("income"),
         expense:  token("expense"),
         danger:   token("danger"),
+        "danger-solid": token("danger-solid"),
         warning:  token("warning"),
         "success-soft": token("success-soft"),
         "success-ink":  token("success-ink"),

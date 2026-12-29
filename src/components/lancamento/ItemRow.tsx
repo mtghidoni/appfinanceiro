@@ -85,7 +85,7 @@ export default function ItemRow({
           onClick={() => { setOff(0); onDelete(); }}
           tabIndex={revealed ? 0 : -1}
           aria-hidden={!revealed}
-          className="md:hidden absolute inset-y-0 right-0 flex flex-col items-center justify-center gap-1 bg-danger text-white text-xs font-semibold"
+          className="md:hidden absolute inset-y-0 right-0 flex flex-col items-center justify-center gap-1 bg-danger-solid text-white text-xs font-semibold"
           style={{ width: REVEAL_W }}
         >
           <Trash2 size={18} />
@@ -138,7 +138,7 @@ export default function ItemRow({
                 onClick={e => { e.stopPropagation(); status.onToggle?.(); }}
                 title={status.hint}
                 aria-label={`${status.label} — ${status.hint ?? ""}`}
-                className={`pointer-events-auto relative inline-flex items-center gap-1 rounded-full pl-1.5 pr-2.5 py-0.5 text-xs font-semibold whitespace-nowrap active:scale-95 transition ${CHIP_TONES[status.tone]}`}
+                className={`pointer-events-auto relative after:absolute after:-inset-x-1.5 after:-inset-y-2.5 inline-flex items-center gap-1 rounded-full pl-1.5 pr-2.5 py-0.5 text-xs font-semibold whitespace-nowrap active:scale-95 transition ${CHIP_TONES[status.tone]}`}
               >
                 <span className={`size-3.5 grid place-items-center rounded-full ${status.done ? "bg-current" : "border-[1.5px] border-current"}`}>
                   {status.done && <Check size={10} strokeWidth={3.5} className="text-card" />}

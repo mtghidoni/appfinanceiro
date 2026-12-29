@@ -1,8 +1,9 @@
 "use client";
 
 import {
-  ChevronRight, Download, FileSpreadsheet, LogOut, Moon, Sun, SunMoon, Trash2, Upload, type LucideIcon,
+  ChevronRight, Download, FileSpreadsheet, KeyRound, LogOut, Moon, Sun, SunMoon, Trash2, Upload, type LucideIcon,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { useDataControls } from "@/hooks/useDataControls";
 import { useTheme, type ThemeMode } from "@/hooks/useTheme";
@@ -14,6 +15,7 @@ const TEMAS: { v: ThemeMode; label: string; icon: LucideIcon }[] = [
 ];
 
 export default function ConfiguracoesScreen({ userEmail }: { userEmail: string }) {
+  const router = useRouter();
   const { mode, setMode } = useTheme();
   const {
     busy, confirm, setConfirm, fileRef,
@@ -39,6 +41,7 @@ export default function ConfiguracoesScreen({ userEmail }: { userEmail: string }
                 <p className="text-[15px] font-medium truncate">{userEmail}</p>
               </div>
             </div>
+            <Row icon={KeyRound} label="Trocar senha" onClick={() => router.push("/nova-senha")} disabled={busy} />
             <Row icon={LogOut} label="Sair" onClick={handleSignOut} disabled={busy} />
           </Group>
 

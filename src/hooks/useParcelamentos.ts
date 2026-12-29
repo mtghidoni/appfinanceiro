@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { TIPO_PARCELAMENTO } from "@/lib/constants";
 import { addMonths } from "@/lib/utils";
+import { conferir } from "@/lib/tabela";
 import type { Parcelamento, Entrada } from "@/types";
 
 // Valores das parcelas em reais; a soma bate exatamente com o total (resto na última).
@@ -20,13 +21,15 @@ export function useParcelamentos() {
   const supabase = createClient();
   const [parcelas, setParcelas] = useState<Parcelamento[]>([]);
   const [loading, setLoading] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("parcelamentos")
       .select("*")
       .order("created_at", { ascending: false });
+    setErro(error?.message ?? null);
     setParcelas((data as Parcelamento[]) ?? []);
     setLoading(false);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -42,8 +45,10 @@ export function useParcelamentos() {
     const values = installmentValues(Number(p.valor_total), p.num_parcelas);
     const descBase = p.desc?.trim() ? `${p.cliente} — ${p.desc}` : p.cliente;
 
-    const { data: existingData } = await supabase
+    const existentes = await supabase
       .from("entradas").select("*").eq("parcelamento_id", p.id);
+    conferir(existentes);
+    const existingData = existentes.data;
     const byNum = new Map<number, Entrada>(
       ((existingData as Entrada[]) ?? []).map(e => [e.parcela_num ?? 0, e])
     );
@@ -55,16 +60,16 @@ export function useParcelamentos() {
       const cur = byNum.get(i);
       if (cur) {
         // Atualiza valor/mês/descrição, mas mantém o "recebido" definido pelo usuário.
-        await supabase.from("entradas").update({
+        conferir(await supabase.from("entradas").update({
           mes_ano, desc: descBase, tipo: TIPO_PARCELAMENTO, valor, parcela,
-        }).eq("id", cur.id);
+        }).eq("id", cur.id));
         byNum.delete(i);
       } else {
-        await supabase.from("entradas").insert({
+        conferir(await supabase.from("entradas").insert({
           user_id: user.id, mes_ano, desc: descBase, tipo: TIPO_PARCELAMENTO,
           valor, recebido: i <= p.parcelas_pagas ? "OK" : "Pendente",
           parcela, parcelamento_id: p.id, parcela_num: i, ordem: 100 + i,
-        });
+        }));
       }
     }
 
@@ -72,43 +77,59 @@ export function useParcelamentos() {
     // destaca (mantém como lançamento avulso) as já recebidas.
     for (const e of Array.from(byNum.values())) {
       if (e.recebido === "OK") {
-        await supabase.from("entradas")
-          .update({ parcelamento_id: null, parcela_num: null }).eq("id", e.id);
+        conferir(await supabase.from("entradas")
+          .update({ parcelamento_id: null, parcela_num: null }).eq("id", e.id));
       } else {
-        await supabase.from("entradas").delete().eq("id", e.id);
+        conferir(await supabase.from("entradas").delete().eq("id", e.id));
       }
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function add(payload: Omit<Parcelamento, "id" | "user_id" | "created_at" | "updated_at">) {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-    const { data } = await supabase
-      .from("parcelamentos")
-      .insert({ ...payload, user_id: user.id })
-      .select().single();
-    if (data) {
-      setParcelas(prev => [data as Parcelamento, ...prev]);
-      await syncEntradas(data as Parcelamento);
+  // Em caso de erro, recarrega do banco para a tela mostrar o que de fato ficou salvo.
+  async function gravar(fn: () => Promise<void>) {
+    try {
+      await fn();
+    } catch (e) {
+      await load();
+      throw e;
     }
   }
 
+  async function add(payload: Omit<Parcelamento, "id" | "user_id" | "created_at" | "updated_at">) {
+    await gravar(async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Usuário não autenticado");
+      const res = await supabase
+        .from("parcelamentos")
+        .insert({ ...payload, user_id: user.id })
+        .select().single();
+      conferir(res);
+      setParcelas(prev => [res.data as Parcelamento, ...prev]);
+      await syncEntradas(res.data as Parcelamento);
+    });
+  }
+
   async function update(id: string, payload: Partial<Parcelamento>) {
-    setParcelas(prev => prev.map(p => p.id === id ? { ...p, ...payload } : p));
-    const { data } = await supabase
-      .from("parcelamentos").update(payload).eq("id", id).select().single();
-    if (data) await syncEntradas(data as Parcelamento);
+    await gravar(async () => {
+      setParcelas(prev => prev.map(p => p.id === id ? { ...p, ...payload } : p));
+      const res = await supabase
+        .from("parcelamentos").update(payload).eq("id", id).select().single();
+      conferir(res);
+      await syncEntradas(res.data as Parcelamento);
+    });
   }
 
   async function remove(id: string) {
-    setParcelas(prev => prev.filter(p => p.id !== id));
-    // Apaga as parcelas geradas ainda não recebidas; preserva (destaca) as já recebidas.
-    await supabase.from("entradas").delete().eq("parcelamento_id", id).neq("recebido", "OK");
-    await supabase.from("entradas")
-      .update({ parcelamento_id: null, parcela_num: null })
-      .eq("parcelamento_id", id).eq("recebido", "OK");
-    await supabase.from("parcelamentos").delete().eq("id", id);
+    await gravar(async () => {
+      setParcelas(prev => prev.filter(p => p.id !== id));
+      // Apaga as parcelas geradas ainda não recebidas; preserva (destaca) as já recebidas.
+      conferir(await supabase.from("entradas").delete().eq("parcelamento_id", id).neq("recebido", "OK"));
+      conferir(await supabase.from("entradas")
+        .update({ parcelamento_id: null, parcela_num: null })
+        .eq("parcelamento_id", id).eq("recebido", "OK"));
+      conferir(await supabase.from("parcelamentos").delete().eq("id", id));
+    });
   }
 
-  return { loading, parcelas, add, update, remove };
+  return { loading, erro, parcelas, add, update, remove };
 }
