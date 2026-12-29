@@ -1,5 +1,5 @@
 -- Enable RLS on all tables. Run this in the Supabase SQL editor.
--- Depois rode também supabase/fase1_familia_contas.sql (família, contas e transações).
+-- Depois rode também supabase/contas.sql (contas e transações).
 
 CREATE TABLE IF NOT EXISTS gastos_fixos (
   id         UUID DEFAULT gen_random_uuid() PRIMARY KEY,
@@ -94,11 +94,21 @@ ALTER TABLE movimentacoes   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE parcelamentos   ENABLE ROW LEVEL SECURITY;
 
 -- Policies: users can only see/modify their own rows
-CREATE POLICY "owner_gastos_fixos"    ON gastos_fixos    FOR ALL USING (auth.uid() = user_id);
-CREATE POLICY "owner_gastos_variados" ON gastos_variados FOR ALL USING (auth.uid() = user_id);
-CREATE POLICY "owner_entradas"        ON entradas        FOR ALL USING (auth.uid() = user_id);
-CREATE POLICY "owner_movimentacoes"   ON movimentacoes   FOR ALL USING (auth.uid() = user_id);
-CREATE POLICY "owner_parcelamentos"   ON parcelamentos   FOR ALL USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "owner_gastos_fixos" ON gastos_fixos;
+CREATE POLICY "owner_gastos_fixos" ON gastos_fixos FOR ALL
+  USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "owner_gastos_variados" ON gastos_variados;
+CREATE POLICY "owner_gastos_variados" ON gastos_variados FOR ALL
+  USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "owner_entradas" ON entradas;
+CREATE POLICY "owner_entradas" ON entradas FOR ALL
+  USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "owner_movimentacoes" ON movimentacoes;
+CREATE POLICY "owner_movimentacoes" ON movimentacoes FOR ALL
+  USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "owner_parcelamentos" ON parcelamentos;
+CREATE POLICY "owner_parcelamentos" ON parcelamentos FOR ALL
+  USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 -- Auto-update updated_at on parcelamentos
 CREATE OR REPLACE FUNCTION update_updated_at()

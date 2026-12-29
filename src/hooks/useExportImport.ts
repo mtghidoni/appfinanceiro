@@ -150,15 +150,20 @@ export function useExportImport() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error("Usuário não autenticado");
 
-    // Backup feito em família traz dados de mais de uma pessoa: restaura só os seus.
+    // Backups antigos, feitos em família, trazem dados de mais de uma pessoa: restaura só os seus.
     const listas: Linha[][] = [backup.fixos, backup.variados, backup.entradas, backup.movs, backup.parcelas,
       backup.contas ?? [], backup.transacoes ?? []];
     const donos = new Set(listas.flat().map(r => r.user_id).filter(Boolean));
     const meus = (rows: Linha[] = []) => (donos.size > 1 ? rows.filter(r => r.user_id === user.id) : rows);
-    const contas = meus(backup.contas);
+    // Backups antigos podem trazer campos de conexão bancária que não existem mais.
+    const contas = meus(backup.contas).map(
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      ({ pluggy_item_id: _pid, origem: _o, ...rest }): Linha => rest);
     const idsContas = new Set(contas.map(c => c.id));
     // Transações seguem a conta: entram as das contas restauradas, de quem quer que as tenha lançado.
-    const transacoes = ((backup.transacoes ?? []) as Linha[]).filter(t => idsContas.has(t.conta_id));
+    const transacoes = ((backup.transacoes ?? []) as Linha[])
+      .filter(t => idsContas.has(t.conta_id))
+      .map(t => (t.origem === "pluggy" ? { ...t, origem: "importacao" } : t));
 
     await apagarTudo();
 
@@ -177,6 +182,11 @@ export function useExportImport() {
 
     const fixos = meus(backup.fixos), variados = meus(backup.variados), entradas = meus(backup.entradas);
     const movs = meus(backup.movs), parcelas = meus(backup.parcelas);
+    // Uma entrada pode apontar para o parcelamento de outra pessoa (backup em família): solta o vínculo.
+    const idsParc = new Set(parcelas.map(p => p.id));
+    entradas.forEach(e => {
+      if (e.parcelamento_id && !idsParc.has(e.parcelamento_id)) { e.parcelamento_id = null; e.parcela_num = null; }
+    });
 
     // 1) Parcelamentos e contas primeiro (entradas e transações têm FK para eles); mantêm o id.
     const check = (r: { error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message); };

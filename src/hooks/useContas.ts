@@ -9,10 +9,12 @@ import type { Conta, ContaComSaldo, Transacao } from "@/types";
 
 type SupabaseClient = ReturnType<typeof createClient>;
 export type NovaTransacao = Omit<Transacao, "id" | "user_id" | "created_at">;
-export type DadosConta = Pick<Conta, "nome" | "instituicao" | "tipo" | "arquivada" | "user_id">;
+export type DadosConta = Pick<Conta, "nome" | "instituicao" | "tipo" | "arquivada">;
 export type LinhaCategorizada = LinhaImportada & { categoria: string };
 
 const LOTE = 200;
+// Erros do PostgREST quando a tabela ainda não existe (supabase/contas.sql não rodado).
+const SEM_MIGRACAO = new Set(["42P01", "PGRST205"]);
 
 /** Primeiro dia do mês e primeiro dia do mês seguinte, no formato YYYY-MM-DD. */
 function intervaloDoMes(mes: string, ano: number): [string, string] {
@@ -43,12 +45,16 @@ export function useContas(mes: string, ano: number) {
   const [loadingContas, setLoadingContas] = useState(true);
   const [loadingMes, setLoadingMes] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  const [semMigracao, setSemMigracao] = useState(false);
   const [ini, prox] = intervaloDoMes(mes, ano);
 
   const loadContas = useCallback(async () => {
     const { data, error } = await supabase
       .from("contas_saldo").select("*").order("ordem").order("created_at");
-    if (error) setErro(error.message);
+    if (error) {
+      setErro(error.message);
+      if (SEM_MIGRACAO.has(error.code)) setSemMigracao(true);
+    }
     setContas(((data as ContaComSaldo[]) ?? []).map(c => ({
       ...c, saldo: Number(c.saldo), saldo_inicial: Number(c.saldo_inicial),
     })));
@@ -88,7 +94,10 @@ export function useContas(mes: string, ano: number) {
       await ajustarSaldo(id, saldoAtual);
     } else {
       const ordem = contas.reduce((m, c) => Math.max(m, c.ordem + 1), 0);
-      const { error } = await supabase.from("contas").insert({ ...dados, saldo_inicial: saldoAtual, ordem });
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Usuário não autenticado");
+      const { error } = await supabase.from("contas")
+        .insert({ ...dados, user_id: user.id, saldo_inicial: saldoAtual, ordem });
       if (error) throw new Error(error.message);
     }
     await loadContas();
@@ -163,7 +172,7 @@ export function useContas(mes: string, ano: number) {
       (data ?? []).forEach(r => r.external_id && existentes.add(r.external_id));
     }
 
-    // Histórico de categorias da família (últimas 3000 transações), para aprender com as escolhas anteriores.
+    // Histórico de categorias do usuário (últimas 3000 transações), para aprender com as escolhas anteriores.
     const { data: hist } = await supabase.from("transacoes")
       .select("descricao,categoria").order("data", { ascending: false }).limit(3000);
     const historico = montarHistorico(((hist as { descricao: string; categoria: string }[]) ?? []).reverse());
@@ -195,11 +204,10 @@ export function useContas(mes: string, ano: number) {
   }
 
   return {
-    loading: loadingContas, loadingMes, erro,
+    loading: loadingContas, loadingMes, erro, semMigracao,
     contas, transacoes,
     salvarConta, excluirConta,
     criarTransacao, salvarTransacao, excluirTransacao, restaurarTransacao,
     prepararImportacao, importar,
-    recarregar: () => Promise.all([loadContas(), loadMes()]),
   };
 }

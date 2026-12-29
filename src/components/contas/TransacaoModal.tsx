@@ -30,7 +30,6 @@ function hoje(): string {
 const ORIGEM: Record<Transacao["origem"], string> = {
   manual: "Lançada à mão",
   importacao: "Importada de extrato",
-  pluggy: "Sincronizada com o banco",
 };
 
 export default function TransacaoModal({ open, initial, contas, contaPadrao, onSave, onDelete, onClose }: Props) {

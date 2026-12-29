@@ -13,11 +13,8 @@
     "@supabase/supabase-js": "^2.107.0",
     "lucide-react": "^1.17.0",
     "next": "14.2.35",
-    "pluggy-sdk": "^0.94.2",
     "react": "^18",
     "react-dom": "^18",
-    "react-pluggy-connect": "^2.12.0",
-    "server-only": "^0.0.1",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

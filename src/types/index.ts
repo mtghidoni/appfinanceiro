@@ -70,53 +70,21 @@ export interface MesData {
   movimentacoes: Movimentacao[];
 }
 
-// --- Família ---
-export interface Familia {
-  id: string;
-  nome: string;
-  codigo_convite: string;
-  created_by: string | null;
-  created_at: string;
-}
-
-export interface MembroFamilia {
-  familia_id: string;
-  user_id: string;
-  nome: string;
-  created_at: string;
-}
-
 // --- Contas e transações ---
 export type TipoConta = "corrente" | "poupanca" | "cartao" | "investimento" | "carteira" | "outro";
-export type OrigemTransacao = "manual" | "importacao" | "pluggy";
+export type OrigemTransacao = "manual" | "importacao";
 
 export interface Conta {
   id: string;
-  user_id: string;         // dono da conta
+  user_id: string;
   nome: string;
   instituicao: string;
   tipo: TipoConta;
   saldo_inicial: number;
   arquivada: boolean;
-  origem: "manual" | "pluggy";
-  external_id: string | null;
-  pluggy_item_id?: string | null; // conexão Pluggy de origem (fase 2)
   ordem: number;
   created_at: string;
   updated_at: string;
-}
-
-/** Banco conectado pela Pluggy (tabela pluggy_itens). */
-export interface PluggyItem {
-  id: string;
-  user_id: string;
-  item_id: string;
-  conector: string;
-  conector_logo: string | null;
-  status: string;      // UPDATED, UPDATING, LOGIN_ERROR, OUTDATED, WAITING_USER_ACTION...
-  erro: string | null;
-  ultima_sync: string | null;
-  created_at: string;
 }
 
 /** Linha da view contas_saldo: a conta com o saldo calculado. */
