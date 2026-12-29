@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import {
-  ChevronRight, House, Info, Link2, PiggyBank, Plus, ShoppingBag, TrendingUp, type LucideIcon,
+  ChevronRight, House, Info, Link2, PiggyBank, ShoppingBag, TrendingUp, type LucideIcon,
 } from "lucide-react";
 import { MESES } from "@/lib/constants";
 import { brl } from "@/lib/utils";
@@ -15,6 +15,7 @@ import SectionCard, { EmptyRow, TONE_CHIP } from "@/components/ui/SectionCard";
 import { Skeleton, SectionSkeleton } from "@/components/ui/Skeleton";
 import type { Entrada, GastoFixo, GastoVariado, Movimentacao } from "@/types";
 import MonthSummary from "./MonthSummary";
+import Fab from "@/components/ui/Fab";
 import ItemRow from "./ItemRow";
 import ItemEditor, { type Draft } from "./ItemEditor";
 import { KINDS, nextStatus, statusLabel, statusTone, type Kind } from "./kinds";
@@ -71,7 +72,8 @@ export default function LancamentoScreen() {
   const [chooser, setChooser] = useState(false);
   const { show: toast } = useToast();
 
-  const { loading, fixos, variados, entradas, movs, api } = useLancamento(mes, ano);
+  const { loading, erro, recarregar, copiarFixos, fixos, variados, entradas, movs, api } = useLancamento(mes, ano);
+  const [copiando, setCopiando] = useState(false);
   const rowsOf: Record<Kind, AnyRow[]> = { entrada: entradas, fixo: fixos, variado: variados, mov: movs };
 
   const gastos = [...fixos, ...variados];
@@ -88,31 +90,46 @@ export default function LancamentoScreen() {
     setEditor({ kind, id: null });
   }
 
+  /** Executa uma gravação; se o banco recusar, avisa em vez de fingir que salvou. */
+  async function tentar(fn: () => Promise<unknown>) {
+    try {
+      await fn();
+      return true;
+    } catch (e) {
+      toast("Não foi salvo: " + (e as Error).message, true);
+      return false;
+    }
+  }
+
   async function handleSave(d: Draft) {
     if (!editor) return;
     const { kind, id } = editor;
     setEditor(null);
     const patch = fromDraft(kind, d, editingLinked);
-    if (id) await api[kind].save(id, patch as never);
-    else {
-      await api[kind].create(patch as never);
-      toast(`${capitalize(KINDS[kind].label)} adicionada`.replace("Gasto fixo adicionada", "Gasto fixo adicionado").replace("Gasto variado adicionada", "Gasto variado adicionado"));
+    if (id) await tentar(() => api[kind].save(id, patch as never));
+    else if (await tentar(() => api[kind].create(patch as never))) {
+      toast(`${capitalize(KINDS[kind].label)} ${kind === "entrada" || kind === "mov" ? "adicionada" : "adicionado"}`);
     }
   }
 
   async function handleDelete(kind: Kind, id: string) {
     setEditor(null);
-    const removed = await api[kind].remove(id);
-    if (!removed) return;
-    const nome = (removed as { desc?: string }).desc || KINDS[kind].label;
-    toast(`“${nome}” excluído`, {
-      action: { label: "Desfazer", onClick: () => { api[kind].restore(removed as never); } },
+    const row = rowsOf[kind].find(r => r.id === id);
+    if (!row || !(await tentar(() => api[kind].remove(id)))) return;
+    toast(`“${row.desc || KINDS[kind].label}” excluído`, {
+      action: { label: "Desfazer", onClick: () => { tentar(() => api[kind].restore(row as never)); } },
     });
   }
 
   function toggleStatus(kind: Kind, r: AnyRow) {
     const field = kind === "entrada" ? "recebido" : "pago";
-    api[kind].save(r.id, { [field]: nextStatus(statusOf(kind, r) ?? "") } as never);
+    tentar(() => api[kind].save(r.id, { [field]: nextStatus(statusOf(kind, r) ?? "") } as never));
+  }
+
+  async function handleCopiar() {
+    setCopiando(true);
+    await tentar(copiarFixos);
+    setCopiando(false);
   }
 
   function renderSection(kind: Kind) {
@@ -137,7 +154,19 @@ export default function LancamentoScreen() {
         onAdd={() => openNew(kind)}
       >
         {rows.length === 0 ? (
-          <EmptyRow>{s.empty}</EmptyRow>
+          <EmptyRow>
+            {s.empty}
+            {kind === "fixo" && (
+              <button
+                type="button"
+                onClick={handleCopiar}
+                disabled={copiando}
+                className="block mx-auto mt-3 rounded-full bg-brand/10 text-brand px-4 py-2 text-sm font-semibold hover:bg-brand/15 disabled:opacity-50"
+              >
+                {copiando ? "Copiando…" : "Copiar do mês anterior"}
+              </button>
+            )}
+          </EmptyRow>
         ) : (
           <div className="divide-y divide-border">
             {rows.map(r => {
@@ -201,6 +230,11 @@ export default function LancamentoScreen() {
               <SectionSkeleton rows={5} />
               <SectionSkeleton rows={3} />
             </>
+          ) : erro ? (
+            <div role="alert" className="bg-danger-soft text-danger-ink rounded-2xl px-5 py-4 text-sm">
+              Não foi possível carregar o mês: {erro}
+              <button type="button" onClick={recarregar} className="ml-2 font-semibold underline">Tentar de novo</button>
+            </div>
           ) : (
             <>
               <MonthSummary receita={totalReceita} recebido={totalRecebido} gastos={totalGastos} pago={totalPago} />
@@ -212,14 +246,7 @@ export default function LancamentoScreen() {
 
       {/* Botão flutuante (celular) */}
       {!loading && (
-        <button
-          type="button"
-          onClick={() => setChooser(true)}
-          aria-label="Adicionar lançamento"
-          className="md:hidden fixed z-sticky right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] size-14 grid place-items-center rounded-2xl bg-brand text-onbrand shadow-[0_8px_24px_-4px] shadow-brand/50 active:scale-95 transition"
-        >
-          <Plus size={26} strokeWidth={2.5} />
-        </button>
+        <Fab label="Adicionar lançamento" onClick={() => setChooser(true)} />
       )}
 
       {/* Escolha do tipo de lançamento */}

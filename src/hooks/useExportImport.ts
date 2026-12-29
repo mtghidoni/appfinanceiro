@@ -1,28 +1,19 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
-import * as XLSX from "xlsx";
 import { MESES } from "@/lib/constants";
 import { mesLabel } from "@/lib/utils";
+import { lerBackup, lerTabela, mensagemDoBanco, type Linha } from "@/lib/backup";
 
 export function useExportImport() {
   const supabase = createClient();
 
-  type Linha = Record<string, unknown>;
-
-  // O Supabase devolve no máximo 1000 linhas por consulta; busca em páginas.
-  // Tabela inexistente (migração da fase 1 não rodada) vira lista vazia.
   async function todas(table: string, order: string[]): Promise<Linha[]> {
-    const out: Linha[] = [];
-    for (let from = 0; ; from += 1000) {
+    return lerTabela(table, (de, ate) => {
       let q = supabase.from(table).select("*");
       for (const col of order) q = q.order(col);
-      const { data, error } = await q.order("id").range(from, from + 999);
-      if (error) break;
-      out.push(...((data as Linha[]) ?? []));
-      if (!data || data.length < 1000) break;
-    }
-    return out;
+      return q.order("id").range(de, ate);
+    });
   }
 
   async function fetchAll() {
@@ -39,6 +30,7 @@ export function useExportImport() {
   }
 
   async function exportarExcel() {
+    const XLSX = await import("xlsx"); // carregado só na hora: é pesado
     const { fixos, variados, entradas, movs, parcelas, contas, transacoes } = await fetchAll();
     const wb = XLSX.utils.book_new();
 
@@ -140,84 +132,18 @@ export function useExportImport() {
     URL.revokeObjectURL(url);
   }
 
+  // Restaurar e apagar rodam dentro do banco, numa única transação: ou tudo, ou nada.
   async function restaurarJSON(file: File) {
-    const text = await file.text();
-    const backup = JSON.parse(text);
-
-    const reqs = ["fixos","variados","entradas","movs","parcelas"];
-    if (!reqs.every(k => Array.isArray(backup[k]))) throw new Error("Arquivo de backup inválido");
-
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error("Usuário não autenticado");
-
-    // Backups antigos, feitos em família, trazem dados de mais de uma pessoa: restaura só os seus.
-    const listas: Linha[][] = [backup.fixos, backup.variados, backup.entradas, backup.movs, backup.parcelas,
-      backup.contas ?? [], backup.transacoes ?? []];
-    const donos = new Set(listas.flat().map(r => r.user_id).filter(Boolean));
-    const meus = (rows: Linha[] = []) => (donos.size > 1 ? rows.filter(r => r.user_id === user.id) : rows);
-    // Backups antigos podem trazer campos de conexão bancária que não existem mais.
-    const contas = meus(backup.contas).map(
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      ({ pluggy_item_id: _pid, origem: _o, ...rest }): Linha => rest);
-    const idsContas = new Set(contas.map(c => c.id));
-    // Transações seguem a conta: entram as das contas restauradas, de quem quer que as tenha lançado.
-    const transacoes = ((backup.transacoes ?? []) as Linha[])
-      .filter(t => idsContas.has(t.conta_id))
-      .map(t => (t.origem === "pluggy" ? { ...t, origem: "importacao" } : t));
-
-    await apagarTudo();
-
-    const remap = (rows: Record<string, unknown>[]) =>
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      rows.map(({ id: _id, user_id: _uid, created_at: _ca, updated_at: _ua, ...rest }) => ({
-        ...rest, user_id: user.id,
-      }));
-
-    // Parcelamentos preservam o id original para que entradas.parcelamento_id continue válido.
-    const remapParc = (rows: Record<string, unknown>[]) =>
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      rows.map(({ user_id: _uid, created_at: _ca, updated_at: _ua, ...rest }) => ({
-        ...rest, user_id: user.id,
-      }));
-
-    const fixos = meus(backup.fixos), variados = meus(backup.variados), entradas = meus(backup.entradas);
-    const movs = meus(backup.movs), parcelas = meus(backup.parcelas);
-    // Uma entrada pode apontar para o parcelamento de outra pessoa (backup em família): solta o vínculo.
-    const idsParc = new Set(parcelas.map(p => p.id));
-    entradas.forEach(e => {
-      if (e.parcelamento_id && !idsParc.has(e.parcelamento_id)) { e.parcelamento_id = null; e.parcela_num = null; }
-    });
-
-    // 1) Parcelamentos e contas primeiro (entradas e transações têm FK para eles); mantêm o id.
-    const check = (r: { error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message); };
-    if (parcelas.length) check(await supabase.from("parcelamentos").insert(remapParc(parcelas)));
-    if (contas.length) check(await supabase.from("contas").insert(remapParc(contas)));
-    // 2) Demais tabelas. As entradas mantêm parcelamento_id/parcela_num do backup.
-    const res = await Promise.all([
-      fixos.length    ? supabase.from("gastos_fixos").insert(remap(fixos)) : null,
-      variados.length ? supabase.from("gastos_variados").insert(remap(variados)) : null,
-      entradas.length ? supabase.from("entradas").insert(remap(entradas)) : null,
-      movs.length     ? supabase.from("movimentacoes").insert(remap(movs)) : null,
-    ]);
-    res.forEach(r => r && check(r));
-    for (let i = 0; i < transacoes.length; i += 500) {
-      check(await supabase.from("transacoes").insert(remap(transacoes.slice(i, i + 500))));
-    }
+    const backup = lerBackup(await file.text(), user.id);
+    const { error } = await supabase.rpc("restaurar_backup", { p: backup });
+    if (error) throw new Error(mensagemDoBanco(error));
   }
 
   async function apagarTudo() {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-    await Promise.all([
-      supabase.from("gastos_fixos").delete().eq("user_id", user.id),
-      supabase.from("gastos_variados").delete().eq("user_id", user.id),
-      supabase.from("entradas").delete().eq("user_id", user.id),
-      supabase.from("movimentacoes").delete().eq("user_id", user.id),
-      supabase.from("parcelamentos").delete().eq("user_id", user.id),
-      // Apagar a conta apaga as transações dela (ON DELETE CASCADE).
-      supabase.from("transacoes").delete().eq("user_id", user.id),
-      supabase.from("contas").delete().eq("user_id", user.id),
-    ]);
+    const { error } = await supabase.rpc("apagar_meus_dados");
+    if (error) throw new Error(mensagemDoBanco(error));
   }
 
   return { exportarExcel, exportarJSON, restaurarJSON, apagarTudo };

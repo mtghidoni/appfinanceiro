@@ -43,4 +43,12 @@ Cada usuário vê e edita somente os próprios dados. No SQL Editor do Supabase:
 - **Banco que já usava família ou Pluggy:** rode `supabase/contas.sql` e depois
   `supabase/remover_familia_pluggy.sql`. Faça um backup antes.
 
+- **Depois, em qualquer caso:** rode `supabase/correcoes_auditoria.sql`. Sem ele,
+  restaurar backup e apagar os dados ficam indisponíveis.
+
+Para o "Esqueci minha senha" funcionar, inclua `https://SEU-DOMINIO/auth/callback**`
+em Authentication → URL Configuration → Redirect URLs, no painel do Supabase.
+
+`npm test` roda os testes (inclusive os SQL, num Postgres local).
+
 Contas e transações são cadastradas à mão ou importadas de extratos OFX/CSV.

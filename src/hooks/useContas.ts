@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { MESES } from "@/lib/constants";
 import { montarHistorico, sugerirCategoria } from "@/lib/categorizacao";
@@ -61,7 +61,9 @@ export function useContas(mes: string, ano: number) {
     setLoadingContas(false);
   }, [supabase]);
 
+  const pedido = useRef(0); // descarta respostas de um mês que já não está na tela
   const loadMes = useCallback(async () => {
+    const meu = ++pedido.current;
     setLoadingMes(true);
     const out: Transacao[] = [];
     for (let from = 0; ; from += 1000) {
@@ -70,6 +72,7 @@ export function useContas(mes: string, ano: number) {
         .gte("data", ini).lt("data", prox)
         .order("data", { ascending: false }).order("created_at", { ascending: false })
         .range(from, from + 999);
+      if (meu !== pedido.current) return;
       if (error) { setErro(error.message); break; }
       out.push(...((data as Transacao[]) ?? []).map(t => ({ ...t, valor: Number(t.valor) })));
       if (!data || data.length < 1000) break;
@@ -147,7 +150,10 @@ export function useContas(mes: string, ano: number) {
     const row = transacoes.find(t => t.id === id);
     setTransacoes(prev => prev.filter(t => t.id !== id));
     const { error } = await supabase.from("transacoes").delete().eq("id", id);
-    if (error) throw new Error(error.message);
+    if (error) {
+      await loadMes();
+      throw new Error(error.message);
+    }
     await loadContas();
     return row;
   }

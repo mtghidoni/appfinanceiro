@@ -56,8 +56,8 @@ export function parseValor(raw: string): number | null {
     s = ultVirgula > ultPonto ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
   } else if (ultVirgula >= 0) {
     s = s.replace(/\./g, "").replace(",", ".");
-  } else if ((s.match(/\./g) ?? []).length > 1) {
-    s = s.replace(/\./g, ""); // "1.234.567" → milhar
+  } else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) {
+    s = s.replace(/\./g, ""); // "1.500" e "1.234.567" → ponto de milhar
   }
   const n = parseFloat(s);
   if (isNaN(n)) return null;
@@ -105,6 +105,13 @@ function campoOFX(bloco: string, tag: string): string {
   return m ? m[1].trim() : "";
 }
 
+/** Valor de OFX: ponto ou vírgula é sempre decimal (o formato não usa milhar). */
+function valorOFX(raw: string): number | null {
+  const s = raw.replace(/\s/g, "").replace(",", ".");
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(s)) return null;
+  return Math.round(parseFloat(s) * 100) / 100;
+}
+
 function decodeEntidades(s: string): string {
   return s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
 }
@@ -117,7 +124,7 @@ export function parseOFX(texto: string): ResultadoOFX {
 
   for (const b of blocos) {
     const data = parseData(campoOFX(b, "DTPOSTED"));
-    const valor = parseValor(campoOFX(b, "TRNAMT"));
+    const valor = valorOFX(campoOFX(b, "TRNAMT"));
     if (!data || valor === null) continue;
     const memo = decodeEntidades(campoOFX(b, "MEMO"));
     const name = decodeEntidades(campoOFX(b, "NAME"));
@@ -138,7 +145,7 @@ export function parseOFX(texto: string): ResultadoOFX {
   let saldo: ResultadoOFX["saldo"] = null;
   const ledger = texto.match(/<LEDGERBAL>([\s\S]*?)(?:<\/LEDGERBAL>|<AVAILBAL>|<\/STMTRS>|<\/CCSTMTRS>|$)/i);
   if (ledger) {
-    const v = parseValor(campoOFX(ledger[1], "BALAMT"));
+    const v = valorOFX(campoOFX(ledger[1], "BALAMT"));
     const d = parseData(campoOFX(ledger[1], "DTASOF"));
     if (v !== null && d) saldo = { valor: v, data: d };
   }

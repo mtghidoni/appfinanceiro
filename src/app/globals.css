@@ -23,9 +23,10 @@
   --c-brand:     0.52 0.19 264;
   --c-on-brand:  1 0 0;
   --c-brand-inverse: 0.80 0.11 266;
-  --c-income:    0.55 0.115 180;
-  --c-expense:   0.64 0.16 42;
+  --c-income:    0.54 0.115 180;
+  --c-expense:   0.57 0.16 42;
   --c-danger:    0.565 0.21 25;
+  --c-danger-solid: 0.565 0.21 25;
   --c-warning:   0.76 0.15 75;
 
   --c-success-soft: 0.95 0.045 158;
@@ -56,6 +57,7 @@
   --c-income:    0.66 0.12 178;
   --c-expense:   0.66 0.14 45;
   --c-danger:    0.70 0.18 25;
+  --c-danger-solid: 0.55 0.2 25; /* fundo com texto branco */
   --c-warning:   0.83 0.14 80;
 
   --c-success-soft: 0.30 0.06 158;
