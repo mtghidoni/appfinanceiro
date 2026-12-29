@@ -46,6 +46,9 @@ Cada usuário vê e edita somente os próprios dados. No SQL Editor do Supabase:
 - **Depois, em qualquer caso:** rode `supabase/correcoes_auditoria.sql`. Sem ele,
   restaurar backup e apagar os dados ficam indisponíveis.
 
+- **Conferência de extrato:** rode também `supabase/conciliacao.sql`, depois do
+  `correcoes_auditoria.sql`.
+
 Para o "Esqueci minha senha" funcionar, inclua `https://SEU-DOMINIO/auth/callback**`
 em Authentication → URL Configuration → Redirect URLs, no painel do Supabase.
 

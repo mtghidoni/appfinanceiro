@@ -3,12 +3,13 @@
 import { useMemo, useState } from "react";
 import {
   ArchiveRestore, ArrowDownLeft, ArrowUpRight, ChartLine, CreditCard, Database, FileUp, Landmark,
-  Plus, ReceiptText, Wallet,
+  ListChecks, Plus, ReceiptText, Wallet,
 } from "lucide-react";
 import { CAT_TRANSFERENCIA, MESES, TIPOS_CONTA } from "@/lib/constants";
 import { brl } from "@/lib/utils";
 import { iconFor, iconForConta } from "@/lib/icons";
 import { useContas, type DadosConta, type LinhaCategorizada, type NovaTransacao } from "@/hooks/useContas";
+import { temVinculo, useConciliacao } from "@/hooks/useConciliacao";
 import { useToast } from "@/components/ui/Toast";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import MonthStepper from "@/components/ui/MonthStepper";
@@ -22,6 +23,7 @@ import type { ContaComSaldo, Transacao } from "@/types";
 import ContaModal from "./ContaModal";
 import TransacaoModal from "./TransacaoModal";
 import ImportModal from "./ImportModal";
+import ConferirModal from "./ConferirModal";
 
 const TIPO_LABEL = Object.fromEntries(TIPOS_CONTA.map(t => [t.v, t.label])) as Record<string, string>;
 
@@ -43,6 +45,8 @@ export default function ContasScreen() {
   const [mes, setMes] = useState(MESES[now.getMonth()]);
   const [ano, setAno] = useState(now.getFullYear());
   const c = useContas(mes, ano);
+  const conc = useConciliacao(mes, ano, c.transacoes, c.recarregar);
+  const [conferirOpen, setConferirOpen] = useState(false);
   const { show: toast } = useToast();
   const [contaFiltro, setContaFiltro] = useState<string>("todas");
   const [contaModal, setContaModal] = useState<string | "new" | null>(null);
@@ -130,6 +134,13 @@ export default function ContasScreen() {
   async function importar(contaId: string, linhas: LinhaCategorizada[], saldo: ResultadoOFX["saldo"]) {
     const n = await c.importar(contaId, linhas, saldo);
     setImportOpen(false);
+    // Mostra o mês do extrato importado e abre a conferência.
+    const ultima = linhas.map(l => l.data).sort().pop();
+    if (n > 0 && ultima && conc.disponivel) {
+      setMes(MESES[Number(ultima.slice(5, 7)) - 1]);
+      setAno(Number(ultima.slice(0, 4)));
+      setConferirOpen(true);
+    }
     toast(n === 0 ? (saldo ? "Saldo atualizado" : "Nada novo para importar")
       : `${n} ${n === 1 ? "transação importada" : "transações importadas"}`);
   }
@@ -270,6 +281,23 @@ export default function ContasScreen() {
                 <StatCard icon={ArrowUpRight} tone="expense" label="Saiu" value={brl(saidas)} />
               </div>
 
+              {conc.pendentes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setConferirOpen(true)}
+                  className="w-full flex items-center gap-3 rounded-2xl border border-brand/30 bg-brand/10 px-4 py-3.5 text-left hover:bg-brand/15 transition-colors"
+                >
+                  <ListChecks size={20} className="text-brand shrink-0" />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[15px] font-semibold text-heading">{conc.pendentes.length} para conferir</span>
+                    <span className="block text-[13px] text-muted">
+                      {conc.sugestoes.size > 0 ? `${conc.sugestoes.size} com lançamento sugerido` : "Ligue ao que você planejou"}
+                    </span>
+                  </span>
+                  <span className="text-sm font-semibold text-brand">Conferir</span>
+                </button>
+              )}
+
               <SectionCard
                 icon={ReceiptText}
                 tone="neutral"
@@ -340,7 +368,22 @@ export default function ContasScreen() {
         contaPadrao={contaPadrao}
         onSave={salvarTransacao}
         onDelete={txEditando ? () => excluirTransacao(txEditando.id) : undefined}
+        vinculo={conc.itens.find(i => i.id === (txEditando?.gasto_fixo_id ?? txEditando?.gasto_variado_id ?? txEditando?.entrada_id))?.desc ?? "um lançamento"}
+        onDesvincular={txEditando && temVinculo(txEditando)
+          ? () => { setTxModal(null); tentar(() => conc.desvincular(txEditando.id), "Vínculo desfeito"); }
+          : undefined}
         onClose={() => setTxModal(null)}
+      />
+      <ConferirModal
+        open={conferirOpen}
+        pendentes={conc.pendentes.filter(t => contaPorId.has(t.conta_id))}
+        sugestoes={conc.sugestoes}
+        livres={conc.livres}
+        confirmar={conc.confirmar}
+        virarVariado={conc.virarVariado}
+        ignorar={conc.ignorar}
+        onErro={m => toast("Erro: " + m, true)}
+        onClose={() => setConferirOpen(false)}
       />
       <ImportModal
         open={importOpen}

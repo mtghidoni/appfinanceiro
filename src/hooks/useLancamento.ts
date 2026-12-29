@@ -16,6 +16,7 @@ export function useLancamento(mes: string, ano: number) {
   const [movs, setMovs] = useState<Movimentacao[]>([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  const [pagamentos, setPagamentos] = useState<Record<string, { data: string; conta: string }>>({});
   const [tentativa, setTentativa] = useState(0);
 
   // Só lê: abrir um mês não grava nada nele.
@@ -36,6 +37,20 @@ export function useLancamento(mes: string, ano: number) {
       setEntradas((e.data as Entrada[]) ?? []);
       setMovs((m.data as Movimentacao[]) ?? []);
       setLoading(false);
+
+      // Transações ligadas aos lançamentos do mês (vazio enquanto o SQL novo não rodar).
+      const filtro = ([["gasto_fixo_id", f.data], ["gasto_variado_id", v.data], ["entrada_id", e.data]] as const)
+        .filter(([, linhas]) => linhas?.length)
+        .map(([col, linhas]) => `${col}.in.(${linhas!.map(l => l.id).join(",")})`)
+        .join(",");
+      const ligadas = filtro
+        ? await supabase.from("transacoes").select("data,gasto_fixo_id,gasto_variado_id,entrada_id,contas(nome)").or(filtro)
+        : null;
+      if (cancelled) return;
+      setPagamentos(Object.fromEntries((ligadas?.data ?? []).map(t => [
+        t.gasto_fixo_id ?? t.gasto_variado_id ?? t.entrada_id,
+        { data: t.data as string, conta: (t.contas as unknown as { nome: string } | null)?.nome ?? "" },
+      ])));
     })();
     return () => { cancelled = true; };
   }, [supabase, key, tentativa]);
@@ -87,7 +102,7 @@ export function useLancamento(mes: string, ano: number) {
   }
 
   return {
-    loading, erro, recarregar, copiarFixos,
+    loading, erro, recarregar, copiarFixos, pagamentos,
     fixos, variados, entradas, movs,
     api: {
       fixo: criarTabela(supabase, "gastos_fixos", key, () => fixos, setFixos),
