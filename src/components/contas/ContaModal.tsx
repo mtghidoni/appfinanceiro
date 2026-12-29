@@ -6,26 +6,23 @@ import Modal from "@/components/ui/Modal";
 import { TIPOS_CONTA } from "@/lib/constants";
 import { fmtInput } from "@/lib/utils";
 import { parseValor } from "@/lib/importacao";
-import type { ContaComSaldo, MembroFamilia, TipoConta } from "@/types";
+import type { ContaComSaldo, TipoConta } from "@/types";
 import type { DadosConta } from "@/hooks/useContas";
 import { BTN_PRIMARY, FIELD, Field, MoneyInput, Segmented } from "./form";
 
 interface Props {
   open: boolean;
   initial: ContaComSaldo | null;
-  membros: MembroFamilia[];
-  userId: string | null;
   onSave: (dados: DadosConta, saldoAtual: number) => Promise<void>;
   onDelete?: () => void;
   onClose: () => void;
 }
 
-export default function ContaModal({ open, initial, membros, userId, onSave, onDelete, onClose }: Props) {
+export default function ContaModal({ open, initial, onSave, onDelete, onClose }: Props) {
   const [nome, setNome] = useState("");
   const [instituicao, setInstituicao] = useState("");
   const [tipo, setTipo] = useState<TipoConta>("corrente");
   const [saldo, setSaldo] = useState("");
-  const [dono, setDono] = useState<string>("");
   const [arquivada, setArquivada] = useState(false);
   const [saving, setSaving] = useState(false);
   const nomeRef = useRef<HTMLInputElement>(null);
@@ -42,16 +39,15 @@ export default function ContaModal({ open, initial, membros, userId, onSave, onD
       // Cartão: mostra a fatura como valor positivo (o quanto se deve).
       const s = initial.tipo === "cartao" ? -initial.saldo : initial.saldo;
       setSaldo(s === 0 ? "" : (s < 0 ? "-" : "") + fmtInput(Math.abs(s)));
-      setDono(initial.user_id);
       setArquivada(initial.arquivada);
     } else {
       setNome(""); setInstituicao(""); setTipo("corrente"); setSaldo("");
-      setDono(userId ?? ""); setArquivada(false);
+      setArquivada(false);
       setTimeout(() => nomeRef.current?.focus(), 60);
     }
-  }, [open, initial, userId]);
+  }, [open, initial]);
 
-  const canSave = nome.trim() !== "" && !!dono && !saving;
+  const canSave = nome.trim() !== "" && !saving;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -60,7 +56,7 @@ export default function ContaModal({ open, initial, membros, userId, onSave, onD
     const v = parseValor(saldo) ?? 0;
     try {
       await onSave(
-        { nome: nome.trim(), instituicao: instituicao.trim(), tipo, arquivada, user_id: dono },
+        { nome: nome.trim(), instituicao: instituicao.trim(), tipo, arquivada },
         cartao ? -v : v,
       );
     } finally {
@@ -90,17 +86,6 @@ export default function ContaModal({ open, initial, membros, userId, onSave, onD
           <input value={instituicao} onChange={e => setInstituicao(e.target.value)} placeholder="Ex: Itaú" className={FIELD} />
         </Field>
 
-        {membros.length > 1 && (
-          <Field label="De quem é">
-            <Segmented
-              value={dono}
-              onChange={setDono}
-              label="Titular da conta"
-              options={membros.map(m => ({ v: m.user_id, label: m.user_id === userId ? `${m.nome} (você)` : m.nome }))}
-            />
-          </Field>
-        )}
-
         <div>
           <MoneyInput
             label={cartao ? "Fatura em aberto hoje" : "Saldo atual"}
@@ -109,9 +94,7 @@ export default function ContaModal({ open, initial, membros, userId, onSave, onD
             allowNegative
           />
           <p className="text-xs text-muted mt-1.5 leading-relaxed">
-            {initial?.origem === "pluggy"
-              ? "Vem do banco a cada sincronização — se mudar aqui, volta ao valor do banco na próxima."
-              : cartao
+            {cartao
               ? "Quanto você deve no cartão agora. As compras lançadas aumentam a fatura e os pagamentos diminuem."
               : initial
                 ? "Mude se o saldo não bater com o do banco: o app ajusta a diferença sem mexer nas transações."

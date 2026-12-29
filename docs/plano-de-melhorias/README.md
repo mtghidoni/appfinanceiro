@@ -1,5 +1,7 @@
 # AppFinanceiro — Análise da Plataforma e Plano de Melhorias
 
+> **Atualização:** a integração com a Pluggy (Open Finance) e o compartilhamento em família foram removidos; a plataforma é individual. Os itens deste plano sobre esses dois temas não se aplicam mais.
+
 _Análise de 23/11/2026_
 
 ## Resumo executivo
